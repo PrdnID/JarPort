@@ -1,0 +1,44 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan proyek (otomatis unzip jika masih berupa .zip)
+        run: |
+          set -e
+          if [ -f settings.gradle.kts ]; then
+            ROOT="$PWD"
+          else
+            ZIP=$(ls ./*.zip | head -n1)
+            mkdir -p "$RUNNER_TEMP/proj"
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/proj"
+            ROOT=$(dirname "$(find "$RUNNER_TEMP/proj" -name settings.gradle.kts | head -n1)")
+          fi
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          cd "$ROOT"
+          gradle :launcher:assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JarPorter-apk
+          path: ${{ env.ROOT }}/launcher/build/outputs/apk/debug/*.apk
